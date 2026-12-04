@@ -5,12 +5,12 @@
 用法: python verify_pptx.py final_presentation_cn.pptx
 返回 JSON 结构报告。视觉检查由主模型读取实际渲染页图完成，本脚本只检查结构。
 
-重叠检测：
-两元素 bbox 相交面积 > 0.02 in² 且超过较小元素面积的 30% → 报重叠
-（排除细微边界接触；文本框无父子嵌套，全部两两比较）。
+默认版按相交面积检查。湖大版根据对象层序区分底托与前景，并检查印章留白。
 """
 import json, sys
+from itertools import combinations
 from pptx import Presentation
+from pptx.util import Pt
 
 W_EMU = 12192000   # 13.333 in
 H_EMU = 6858000    # 7.5 in
@@ -41,17 +41,38 @@ def _area(box):
     return max(0, box[2] - box[0]) * max(0, box[3] - box[1])
 
 
+_COVER_LAYERS = {"HNU:band", "HNU:divider", "HNU:logo", "HNU:title", "HNU:byline"}
+_PAGE_FURNITURE = _COVER_LAYERS | {"HNU:background", "HNU:rule", "HNU:seal", "HNU:section", "HNU:page"}
+
+
+def _hnu_overlay(behind, front, outer, inner):
+    """Only the object underneath can be a container, and it must enclose its child."""
+    if not (outer[0] <= inner[0] and outer[1] <= inner[1]
+            and outer[2] >= inner[2] and outer[3] >= inner[3]):
+        return False
+    if behind == "HNU:background":
+        return front in _COVER_LAYERS
+    if behind == "HNU:band":
+        return front in {"HNU:title", "HNU:byline", "HNU:divider"}
+    return behind == "HNU:card" and front not in _PAGE_FURNITURE
+
+
 def inspect(path: str) -> dict:
     prs = Presentation(path)
+    hnu = prs.core_properties.identifier == "md2pptnote:hnu"
+    width, height = (prs.slide_width, prs.slide_height) if hnu else (W_EMU, H_EMU)
     slides = len(prs.slides)
     pictures = 0
     notes_count = 0
     out_of_bounds = 0
     overlaps = 0
-    for slide in prs.slides:
+    seal_intrusions = 0
+    hnu_issues = []
+    for number, slide in enumerate(prs.slides, 1):
         if slide.has_notes_slide and slide.notes_slide.notes_text_frame.text.strip():
             notes_count += 1
         shapes = list(slide.shapes)
+        content_page = hnu and all(sh.name != "HNU:background" for sh in shapes)
         boxes = []
         for sh in shapes:
             try:
@@ -62,29 +83,41 @@ def inspect(path: str) -> dict:
             b = _bbox(sh)
             if b is None:
                 continue
-            l, t, w, h = sh.left, sh.top, sh.width, sh.height
-            if l < 0 or t < 0 or (l + w) > W_EMU or (t + h) > H_EMU:
+            l, t, r, bottom = b
+            if l < 0 or t < 0 or r > width or bottom > height:
                 out_of_bounds += 1
-            boxes.append(b)
-        # 两两重叠检测
-        for i in range(len(boxes)):
-            for j in range(i + 1, len(boxes)):
-                a, b = boxes[i], boxes[j]
-                inter = _intersect_area(a, b)
-                if inter <= OVERLAP_MIN_AREA:
-                    continue
-                smaller = min(_area(a), _area(b))
-                if smaller > 0 and inter / smaller > OVERLAP_RATIO:
+                if hnu:
+                    hnu_issues.append(f"{number}: 越界 {sh.name}")
+            if content_page and sh.name != "HNU:seal" and l < Pt(280.1) and bottom > Pt(345):
+                seal_intrusions += 1
+                hnu_issues.append(f"{number}: 侵入印章留白 {sh.name}")
+            if hnu and sh.name == "HNU:rule" and t == bottom:
+                # The connector has a zero-height transform but a visible stroke.
+                half = (sh.line.width or 0) // 2
+                b = (l, t - half, r, bottom + half)
+            boxes.append((sh.name, b))
+        for (behind, a), (front, b) in combinations(boxes, 2):
+            inter = _intersect_area(a, b)
+            if hnu:
+                if inter and not _hnu_overlay(behind, front, a, b):
                     overlaps += 1
-    return {
+                    hnu_issues.append(f"{number}: 重叠 {behind} / {front}")
+            elif inter > OVERLAP_MIN_AREA:
+                smaller = min(_area(a), _area(b))
+                if smaller and inter / smaller > OVERLAP_RATIO:
+                    overlaps += 1
+    report = {
         "slides": slides,
         "pictures": pictures,
         "notes": notes_count,
         "missing_notes": slides - notes_count,
         "out_of_bounds": out_of_bounds,
         "overlaps": overlaps,
-        "ok": out_of_bounds == 0 and (slides - notes_count) == 0 and overlaps == 0
+        "ok": out_of_bounds == 0 and (slides - notes_count) == 0 and overlaps == 0 and seal_intrusions == 0
     }
+    if hnu:
+        report.update(seal_intrusions=seal_intrusions, geometry_issues=hnu_issues)
+    return report
 
 
 def main():

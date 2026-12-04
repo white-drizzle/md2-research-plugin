@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "md2-research",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "从论文 PDF 生成 Markdown、四视图 HTML 阅读笔记和中文学术汇报 PPTX。",
   "author": {
     "name": "white-drizzle"

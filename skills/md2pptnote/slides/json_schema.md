@@ -8,6 +8,16 @@
 }
 ```
 
+### 湖大模式的 meta 字段
+
+```json
+{"style": "hnu", "cover_title": "智能制造中的缺陷检测"}
+```
+
+`style` 可取 `default`（省略时使用）或 `hnu`。湖大封面优先使用 `cover_title`，省略时使用封面页的 `title`。显示标题限单行、最多 17 个字符。原论文全名放在论文信息页正文。可选的 `speaker` 和 `date` 直接显示在封面。封面其它说明保存在备注里。湖大模式另支持计划内的 `closing` 页型，使用单行 `title`、空数组 `body` 和非空 `speaker_note`。
+
+章节过渡页沿用 `layout: "toc"`，可在该页写入 `"active_section": 2` 将第 2 项显示为湖大红。序号从 1 开始，省略时整张目录使用深蓝色。
+
 ## slide 对象
 
 | 字段 | 类型 | 必填 | 说明 |

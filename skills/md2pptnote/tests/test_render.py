@@ -28,6 +28,22 @@ def test_render_creates_pptx():
         prs = _reopen(out)
         assert len(prs.slides) == 6
 
+
+def test_sectioned_claim_leaves_room_above_figure():
+    from verify_pptx import inspect
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        plan = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        slide = next(s for s in plan["slides"] if s["layout"] == "claim_figure")
+        slide["section"] = "02 · 实验结果"
+        plan["slides"] = [slide]
+        (root / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+        figures = root / "assets" / "figures"
+        figures.mkdir(parents=True)
+        shutil.copy(PLACEHOLDER, figures / "placeholder.png")
+        r.main(root / "plan.json", root / "claim.pptx")
+        assert inspect(root / "claim.pptx")["ok"]
+
 def test_each_slide_has_title_and_note():
     with tempfile.TemporaryDirectory() as td:
         prs = _reopen(_render(td))

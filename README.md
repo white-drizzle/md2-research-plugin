@@ -21,6 +21,8 @@ codex plugin add md2-research@md2-research
 - **逐段读原文**　“做成中英对照精读。保留英文原文、公式编号和图注，解释关键术语。”
 - **准备组会**　“把这篇论文做成中文汇报 PPT，听众没读过原文，请用图表讲清实验和结论。”
 
+使用湖南大学组会模板时，可以说「用湖大模板，把这篇论文做成中文文献汇报 PPT」。渲染器会读取已安装的 `academic-native-ppt-design-HNU-style` 中的模板，也可以通过 `--hnu-template` 指定该模板文件。论文图号、来源、表格和逐页备注都随计划保留。用法见 [md2pptnote](skills/md2pptnote/SKILL.md#湖南大学组会模板)。
+
 ## 一份笔记，四个阅读入口
 
 | 想弄清什么 | 从哪里进入 |

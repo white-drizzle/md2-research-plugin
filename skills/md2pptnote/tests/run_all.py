@@ -13,6 +13,7 @@ TESTS = [
     "test_extract",
     "test_verify_plan",
     "test_render",
+    "test_hnu",
     "test_verify",
     "test_save_version",
     "test_render_formulas",

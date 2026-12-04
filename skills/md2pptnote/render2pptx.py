@@ -285,14 +285,8 @@ def notes(slide, text):
 
 # ══════════════ body 元素渲染（论证链）══════════════
 
-def _render_body_points(slide, x, y, w, body, size=16, h=None, align=PP_ALIGN.LEFT, fig_dir=None):
-    """把 body 数组渲染成论证链。point/ced → 三段式；qa → 问答式；note → 灰色小字。h 覆盖文本框高（默认 5.0in）。
-
-    带 fig_ref 的元素：结论句前面加酒红前缀"如图 xx 所示，"（与图注 source 同色，视觉锚点）。
-    align 供封面等居中布局复用。
-    formula 元素（type="formula"，path 指向 EMF/SVG 转换产物）：正文流中插入公式图片——
-    先把已累积文本落盘为文本框，在下方插入图片，后续元素继续排（如"核心公式"独立成行）。
-    """
+def body_paragraphs(body, size):
+    """Format the argument text in plan order for either slide style."""
     def _lead(lead, el):
         """结论句段：带 fig_ref 时 = 酒红前缀 + 正文（同段两个 run 拼接）。"""
         ref = el.get("fig_ref")
@@ -303,6 +297,56 @@ def _render_body_points(slide, x, y, w, body, size=16, h=None, align=PP_ALIGN.LE
             (lead, {"size": size, "color": INK, "bold": True, "space_after": 2}),
         ]
 
+    runs = []
+    for el in body:
+        t = el["type"]
+        if t == "point":
+            runs.append(_lead(el["lead"], el))
+            if el.get("detail"):
+                runs.append((el["detail"], {"size": size - 1, "color": GRAY, "space_after": 2}))
+            if el.get("so_what"):
+                runs.append(("→ " + el["so_what"], {"size": size - 1, "color": ACCENT, "bold": True, "space_after": 8}))
+        elif t == "qa":
+            ref = el.get("fig_ref")
+            if ref:
+                runs.append([
+                    (f"▸ 如图 {ref} 所示，",
+                     {"size": size, "color": ACCENT, "bold": True, "space_after": 0}),
+                    (el["question"], {"size": size, "color": INK, "bold": True, "space_after": 2}),
+                ])
+            else:
+                runs.append([("▸ " + el["question"],
+                              {"size": size, "color": INK, "bold": True, "space_after": 2})])
+            if el.get("answer"):
+                runs.append((el["answer"], {"size": size - 1, "color": GRAY, "space_after": 2}))
+            if el.get("takeaway"):
+                runs.append(("→ " + el["takeaway"], {"size": size - 1, "color": ACCENT, "bold": True, "space_after": 8}))
+        elif t == "ced":
+            runs.append(_lead(el["claim"], el))
+            for e in el.get("evidence", []):
+                runs.append(("· " + e, {"size": size - 1, "color": GRAY, "space_after": 2}))
+            if el.get("data"):
+                runs.append((el["data"], {"size": size - 1, "color": ACCENT, "bold": True, "space_after": 8}))
+        elif t == "note":
+            runs.append((f"{el.get('term', '')}：{el.get('explain', '')}",
+                         {"size": size - 2, "color": GRAY, "space_after": 6}))
+        elif t == "figread":
+            for key, label in (("axes", "坐标轴"), ("legend", "图例"), ("shows", "图意")):
+                v = el.get(key)
+                if v:
+                    runs.append((f"{label}：{v}",
+                                 {"size": size - 2, "color": GRAY, "space_after": 2}))
+    return runs
+
+
+def _render_body_points(slide, x, y, w, body, size=16, h=None, align=PP_ALIGN.LEFT, fig_dir=None):
+    """把 body 数组渲染成论证链。point/ced → 三段式；qa → 问答式；note → 灰色小字。h 覆盖文本框高（默认 5.0in）。
+
+    带 fig_ref 的元素：结论句前面加酒红前缀"如图 xx 所示，"（与图注 source 同色，视觉锚点）。
+    align 供封面等居中布局复用。
+    formula 元素（type="formula"，path 指向 EMF/SVG 转换产物）：正文流中插入公式图片——
+    先把已累积文本落盘为文本框，在下方插入图片，后续元素继续排（如"核心公式"独立成行）。
+    """
     def _est_h(runs, w_in, size):
         """粗略估算已累积文本高度（英寸），用于公式插图前推进 y。
 
@@ -323,44 +367,7 @@ def _render_body_points(slide, x, y, w, body, size=16, h=None, align=PP_ALIGN.LE
     has_formula = any(el.get("type") == "formula" for el in body)
     # 无 formula 的页保持旧行为（单文本框、固定高度），避免估算高度回归
     if not has_formula:
-        for el in body:
-            t = el["type"]
-            if t == "point":
-                runs.append(_lead(el["lead"], el))
-                if el.get("detail"):
-                    runs.append((el["detail"], {"size": size - 1, "color": GRAY, "space_after": 2}))
-                if el.get("so_what"):
-                    runs.append(("→ " + el["so_what"], {"size": size - 1, "color": ACCENT, "bold": True, "space_after": 8}))
-            elif t == "qa":
-                ref = el.get("fig_ref")
-                if ref:
-                    runs.append([
-                        (f"▸ 如图 {ref} 所示，",
-                         {"size": size, "color": ACCENT, "bold": True, "space_after": 0}),
-                        (el["question"], {"size": size, "color": INK, "bold": True, "space_after": 2}),
-                    ])
-                else:
-                    runs.append([("▸ " + el["question"],
-                                  {"size": size, "color": INK, "bold": True, "space_after": 2})])
-                if el.get("answer"):
-                    runs.append((el["answer"], {"size": size - 1, "color": GRAY, "space_after": 2}))
-                if el.get("takeaway"):
-                    runs.append(("→ " + el["takeaway"], {"size": size - 1, "color": ACCENT, "bold": True, "space_after": 8}))
-            elif t == "ced":
-                runs.append(_lead(el["claim"], el))
-                for e in el.get("evidence", []):
-                    runs.append(("· " + e, {"size": size - 1, "color": GRAY, "space_after": 2}))
-                if el.get("data"):
-                    runs.append((el["data"], {"size": size - 1, "color": ACCENT, "bold": True, "space_after": 8}))
-            elif t == "note":
-                runs.append((f"{el.get('term', '')}：{el.get('explain', '')}",
-                             {"size": size - 2, "color": GRAY, "space_after": 6}))
-            elif t == "figread":
-                for key, label in (("axes", "坐标轴"), ("legend", "图例"), ("shows", "图意")):
-                    v = el.get(key)
-                    if v:
-                        runs.append((f"{label}：{v}",
-                                     {"size": size - 2, "color": GRAY, "space_after": 2}))
+        runs = body_paragraphs(body, size)
         add_text(slide, x, y, w, Inches(5.0) if h is None else h, runs, size=size, align=align)
         return
 
@@ -394,46 +401,8 @@ def _render_body_points(slide, x, y, w, body, size=16, h=None, align=PP_ALIGN.LE
             slide.shapes.add_picture(str(path), x + Inches(0.15), Inches(cur_y),
                                      Inches(width_in), Inches(height_in))
             cur_y += height_in + 0.14
-        elif t == "point":
-            runs.append(_lead(el["lead"], el))
-            if el.get("detail"):
-                runs.append((el["detail"], {"size": size - 1, "color": GRAY, "space_after": 2}))
-            if el.get("so_what"):
-                runs.append(("→ " + el["so_what"], {"size": size - 1, "color": ACCENT, "bold": True, "space_after": 8}))
-        elif t == "qa":
-            ref = el.get("fig_ref")
-            if ref:
-                # "▸ 如图 x 所示，" 酒红 + 问题正文深色，同段两 run 拼接
-                runs.append([
-                    (f"▸ 如图 {ref} 所示，",
-                     {"size": size, "color": ACCENT, "bold": True, "space_after": 0}),
-                    (el["question"], {"size": size, "color": INK, "bold": True, "space_after": 2}),
-                ])
-            else:
-                runs.append([("▸ " + el["question"],
-                              {"size": size, "color": INK, "bold": True, "space_after": 2})])
-            if el.get("answer"):
-                runs.append((el["answer"], {"size": size - 1, "color": GRAY, "space_after": 2}))
-            if el.get("takeaway"):
-                runs.append(("→ " + el["takeaway"], {"size": size - 1, "color": ACCENT, "bold": True, "space_after": 8}))
-        elif t == "ced":
-            runs.append(_lead(el["claim"], el))
-            for e in el.get("evidence", []):
-                runs.append(("· " + e, {"size": size - 1, "color": GRAY, "space_after": 2}))
-            if el.get("data"):
-                runs.append((el["data"], {"size": size - 1, "color": ACCENT, "bold": True, "space_after": 8}))
-        elif t == "note":
-            runs.append((f"{el.get('term', '')}：{el.get('explain', '')}",
-                         {"size": size - 2, "color": GRAY, "space_after": 6}))
-        elif t == "figread":
-            # 读图指引：坐标轴/图例/图意（有值才渲染），紧跟在"如图 N 所示"结论后。
-            # 不渲染"读图"标签——该词 AI 感强；非坐标轴图（示意图/照片）只留图例+图意，
-            # 坐标轴行由数据侧省略（verify_plan 会拦截"无坐标轴"残留标记）。
-            for key, label in (("axes", "坐标轴"), ("legend", "图例"), ("shows", "图意")):
-                v = el.get(key)
-                if v:
-                    runs.append((f"{label}：{v}",
-                                 {"size": size - 2, "color": GRAY, "space_after": 2}))
+        else:
+            runs.extend(body_paragraphs([el], size))
     _flush()
 
 # ══════════════ layout 渲染函数 ══════════════
@@ -467,7 +436,7 @@ def render_claim_figure(slide, s, ctx):
              s.get("claim", ""), size=16, bold=True, color=INK)
     fig = s.get("figure")
     content_top = max(1.7, header_bottom + 0.05)
-    figure_top = max(2.1, header_bottom + 0.45)
+    figure_top = max(2.1, header_bottom + 0.45, claim_y + 0.55)
     if fig:
         # 图主导：左图（缺失/损坏时 add_fig 画占位框）+ 右窄解读带
         _add_figure(slide, fig_dir, fig, Inches(0.6), Inches(figure_top), Inches(7.6), max_h=Inches(4.2))
@@ -861,7 +830,7 @@ LAYOUTS = {
     "toc": render_toc,
 }
 
-def _validate_slide(s):
+def _validate_slide(s, style="default"):
     """渲染前 schema 校验：把 KeyError 变成边界处明确报错。失败抛 ValueError。"""
     sid = s.get("slide_id")
     if not isinstance(sid, str) or not sid.strip():
@@ -876,12 +845,15 @@ def _validate_slide(s):
             raise ValueError(f"slide '{sid}' 的 section 必须是非空字符串")
         if "\n" in section or len(section) > 32:
             raise ValueError(f"slide '{sid}' 的 section 必须是一行短标签（最多32字符）")
-    if not isinstance(s.get("body"), list) or not s["body"]:
+    closing = style == "hnu" and s.get("layout") == "closing"
+    if closing and (s.get("body") != [] or s.get("figure") or s.get("table")):
+        raise ValueError(f"slide '{sid}' 的 closing 页需使用空 body；图表与论证内容请放在正文页")
+    if not isinstance(s.get("body"), list) or (not s["body"] and not closing):
         raise ValueError(f"slide '{sid}' 缺少 body（body 为必填且非空列表）")
     if not isinstance(s.get("speaker_note"), str) or not s["speaker_note"].strip():
         raise ValueError(f"slide '{sid}' 缺少 speaker_note（正式汇报页必须有一句话备注）")
     layout = s.get("layout")
-    if layout not in LAYOUTS:
+    if layout not in LAYOUTS and not closing:
         raise ValueError(f"slide '{sid}' 的 layout '{layout}' 未知或缺失，可选: {', '.join(LAYOUTS)}")
 
     if layout == "full_table" and not isinstance(s.get("table"), dict):
@@ -984,19 +956,39 @@ def render_slide(prs, s, ctx):
     if s.get("speaker_note"):
         notes(slide, s["speaker_note"])
 
-def main(plan_path: str, out_path: str, base_dir: str | None = None) -> None:
+def main(plan_path: str, out_path: str, base_dir: str | None = None,
+         hnu_template: str | None = None) -> None:
     with open(plan_path, encoding="utf-8") as f:
         plan = json.load(f)
+    meta = plan.get("meta") or {}
+    if not isinstance(meta, dict):
+        raise ValueError("meta 必须是对象")
+    style = meta.get("style", "default")
+    if style not in ("default", "hnu"):
+        raise ValueError(f"不支持的 meta.style: {style}，可选 default、hnu")
+    if hnu_template and style != "hnu":
+        raise ValueError("--hnu-template 需要计划中设置 meta.style=hnu")
     for s in plan["slides"]:
-        _validate_slide(s)
+        _validate_slide(s, style)
     base = Path(base_dir) if base_dir else Path(plan_path).parent
     fig_dir = base / "assets" / "figures"
-    prs = Presentation()
-    prs.slide_width = W
-    prs.slide_height = H
-    ctx = {"fig_dir": str(fig_dir)}
-    for s in plan["slides"]:
-        render_slide(prs, s, ctx)
+    if style == "hnu":
+        from hnu_template import HnuTemplate
+        from render_hnu import render_content
+
+        template = HnuTemplate(hnu_template)
+        prs = template.prs
+        for index, s in enumerate(plan["slides"], 1):
+            slide = template.add_page(s, meta, index)
+            if s["layout"] not in ("cover", "closing"):
+                render_content(slide, s, fig_dir)
+    else:
+        prs = Presentation()
+        prs.slide_width = W
+        prs.slide_height = H
+        ctx = {"fig_dir": str(fig_dir)}
+        for s in plan["slides"]:
+            render_slide(prs, s, ctx)
     os.makedirs(os.path.dirname(os.path.abspath(out_path)) or ".", exist_ok=True)
     prs.save(out_path)
     print(f"已生成: {out_path} ({len(plan['slides'])} 页)")
@@ -1007,5 +999,6 @@ if __name__ == "__main__":
     ap.add_argument("plan_path", help="slide_plan.json 路径")
     ap.add_argument("--out", default="final_presentation_cn.pptx")
     ap.add_argument("--base-dir", default=None, help="assets/ 所在目录（默认 plan 所在目录）")
+    ap.add_argument("--hnu-template", help="湖大模式使用的 hnu_base_template.pptx")
     args = ap.parse_args()
-    main(args.plan_path, args.out, args.base_dir)
+    main(args.plan_path, args.out, args.base_dir, args.hnu_template)

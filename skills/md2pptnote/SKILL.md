@@ -1,6 +1,6 @@
 ---
 name: md2pptnote
-description: 'Convert MinerU-exported markdown files (single or multiple) into a self-explanatory Chinese presentation PPTX for reporting to an advisor or senior colleague who has NOT read the original papers. The output deck has a complete argumentation unit on every slide (claim → evidence → interpretation → figure binding), explains jargon in plain language, and binds every figure to the conclusion it proves. Triggers on: 汇报PPT, 综述PPT, 多篇转PPT, 文献转幻灯片, 文献汇报, make a review PPT.'
+description: 'Convert MinerU-exported markdown files (single or multiple) into a self-explanatory Chinese presentation PPTX for reporting to an advisor or senior colleague who has NOT read the original papers. The output deck has a complete argumentation unit on every slide (claim → evidence → interpretation → figure binding), explains jargon in plain language, and binds every figure to the conclusion it proves. Triggers on: 汇报PPT, 综述PPT, 多篇转PPT, 文献转幻灯片, 文献汇报, 湖大模板文献汇报, HNU PPT, make a review PPT.'
 ---
 
 # Markdown to PPT Reading Note (md2pptnote)
@@ -13,6 +13,16 @@ description: 'Convert MinerU-exported markdown files (single or multiple) into a
 1. **结论先行**——每页必须先给结论（claim），再给证据/数据，最后给启示（so_what）。禁止“只有数据没有结论”。
 2. **名词必解释**——专业名词（Zemax / ADRC / ITAE / Re / IMC…）首次出现必须带一句人话解释。禁止名词堆砌。
 3. **图证绑定**——每张图必须声明证明页内哪个结论（figure.bound_to）。禁止“为放图而放图”。
+
+## 湖南大学组会模板
+
+用户指定“湖大模板”“湖南大学 PPT 模板”或“HNU PPT”时，在 `slide_plan.json` 的 `meta` 写入 `"style": "hnu"`。未指定风格时使用默认版式。两种模式共用论文输入、`slide_contract`、图证绑定和版本目录。
+
+- 封面用单行、17 字以内的 `meta.cover_title`，将完整中英文论文题目放在 s02 论文信息页。已提供的汇报人和日期分别填入 `meta.speaker`、`meta.date`。
+- 内容页按同一份 plan 绘制，保留原图比例、面板标签、图号、来源、读图说明和备注。带多个面板的单张整图仍可使用 `figure.path`。公式沿用 `formula.path` 指向的图片。
+- 目录和章节过渡使用计划中的 `toc`。若需要模板结束页，在 contract 和 plan 的末尾登记一页 `closing`，填写标题、`body: []` 和一句话备注。渲染页数与计划一一对应。
+- 运行已有的 `render2pptx.py` 命令。渲染器从本机安装的 `academic-native-ppt-design-HNU-style/templates/hnu_base_template.pptx` 读取模板。单独持有该模板时，追加 `--hnu-template "path/to/hnu_base_template.pptx"`。
+- 运行原有 contract、plan 和 PPTX 校验，导出各页检查印章避让、标题宽度和图文可读性。容量报错时按页号调整 plan；如需拆页，同步更新 contract。
 
 ## 研究型默认模式（复杂论文/正式汇报）
 
